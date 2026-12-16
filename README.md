@@ -27,13 +27,23 @@ wget https://gh-proxy.com/https://raw.githubusercontent.com/alay2022/frps/master
 sudo FRP_MIRROR="https://gh-proxy.com/" ./frps_linux_install.sh
 ```
 安装结束会打印随机生成的 `auth.token` 和面板密码,**请妥善保存**:frpc 端需填写相同的 token,面板密码用于登录管理面板.
+安装时默认写入 systemd 系统配置并设置**开机自启**.
 
-使用
+### 管理菜单
+安装后在 SSH 中直接输入 `frps` 即可打开管理菜单(安装/卸载/升级/状态/查看与修改配置/启停/日志/开机自启):
 ```shell
-vi /usr/local/frp/frps.toml
-# 修改 frps.toml 配置
-sudo systemctl restart frps
-# 重启 frps 服务即可生效
+frps
+```
+也可以用子命令:
+```shell
+frps status     # 状态查询(版本/运行状态/开机自启/监听端口)
+frps config     # 查看配置
+frps edit       # 修改配置(自动校验,提示重启生效)
+frps restart    # 重启(stop/start 同理)
+frps update     # 升级到最新版(也可 frps update 0.72.1 指定版本)
+frps log        # 查看日志(frps log -f 实时跟踪)
+frps enable     # 设置开机自启(frps disable 取消)
+frps uninstall  # 卸载
 ```
 
 卸载(会删除配置文件,执行时需确认;加 `-y` 跳过确认)

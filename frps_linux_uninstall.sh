@@ -1,50 +1,44 @@
 #!/usr/bin/env bash
+# frps 一键卸载:优先调用已安装的管理命令 frps uninstall.
 set -euo pipefail
-PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin:~/bin
+PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin:/usr/local/sbin:~/bin:$PATH
 export PATH
 
-# fonts color
-Green="\033[32m"
-Red="\033[31m"
-Font="\033[0m"
+REPO="alay2022/frps"
+MENU_BIN="${FRP_MENU_BIN:-/usr/local/bin/frps}"
+MIRRORS=("" "https://gh-proxy.com/" "https://fastgit.cc/" "https://ghproxy.imciel.com/" "https://tvv.tw/")
+if [ -n "${FRP_MIRROR:-}" ]; then
+    MIRRORS=("$FRP_MIRROR")
+fi
 
-# variable
-FRP_NAME="frps"
-FRP_PATH="/usr/local/frp"
-SCRIPT_PATH="$(readlink -f "$0")"
-
-# 必须以 root 运行
 if [ "$(id -u)" -ne 0 ]; then
-    echo -e "${Red}错误: 请使用 root 运行本脚本,或加 sudo 执行.${Font}" >&2
+    echo "错误: 请使用 root 运行本脚本,或加 sudo 执行." >&2
     exit 1
 fi
 
-# 确认卸载(会删除配置文件;加 -y 或 --yes 可跳过确认)
-if [ "${1:-}" != "-y" ] && [ "${1:-}" != "--yes" ]; then
-    printf "将停止 frps 并删除 %s 目录(含配置文件)和 systemd 服务,确认卸载? [y/N] " "$FRP_PATH"
-    read -r answer
-    case "$answer" in
-        y | Y | yes | YES) ;;
-        *)
-            echo "已取消."
-            exit 0
-            ;;
-    esac
+if [ -x "$MENU_BIN" ]; then
+    exec "$MENU_BIN" uninstall "$@"
 fi
 
-# 停止并禁用 frps 服务(服务不存在时不报错)
-systemctl stop "$FRP_NAME" 2>/dev/null || true
-systemctl disable "$FRP_NAME" 2>/dev/null || true
+# 管理命令不存在时,临时下载 frps.sh 执行卸载
+SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
+if [ -f "${SCRIPT_DIR}/frps.sh" ]; then
+    exec bash "${SCRIPT_DIR}/frps.sh" uninstall "$@"
+fi
 
-# 删除 frps 程序目录和服务文件(兼容旧版 /lib 路径)
-rm -rf "$FRP_PATH"
-rm -f "/etc/systemd/system/${FRP_NAME}.service" "/lib/systemd/system/${FRP_NAME}.service"
-systemctl daemon-reload
-systemctl reset-failed "$FRP_NAME" 2>/dev/null || true
-
-# 删除卸载脚本自身(绝对路径)
-rm -f "$SCRIPT_PATH"
-
-echo -e "${Green}============================${Font}"
-echo -e "${Green}卸载成功,相关文件已清理完毕!${Font}"
-echo -e "${Green}============================${Font}"
+TMP_FILE="$(mktemp)"
+trap 'rm -f "$TMP_FILE"' EXIT
+ok=0
+for mirror in "${MIRRORS[@]}"; do
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --connect-timeout 10 --retry 2 -o "$TMP_FILE" "${mirror}https://raw.githubusercontent.com/${REPO}/master/frps.sh" && { ok=1; break; }
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q --timeout=15 --tries=2 -O "$TMP_FILE" "${mirror}https://raw.githubusercontent.com/${REPO}/master/frps.sh" && { ok=1; break; }
+    else
+        echo "错误: 未找到 curl/wget,请先安装 curl." >&2
+        exit 1
+    fi
+    echo "下载失败(${mirror:-官方源}),尝试下一个源..." >&2
+done
+[ "$ok" = "1" ] || { echo "错误: frps.sh 下载失败,请检查网络后重试." >&2; exit 1; }
+bash "$TMP_FILE" uninstall "$@"
