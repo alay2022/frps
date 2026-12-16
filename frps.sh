@@ -241,7 +241,6 @@ write_default_config() {
     cat >"$FRP_CONF" <<EOF
 bindAddr = "0.0.0.0"
 bindPort = 5010
-#kcpBindPort = 5010
 quicBindPort = 5010
 
 vhostHTTPPort = 80
