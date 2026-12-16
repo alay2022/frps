@@ -186,7 +186,9 @@ download_frp_binary() {
     local version="$1" dest="$2" platform file tmp expected actual
     platform="$(detect_platform)" || { err "不支持的 CPU 架构: $(uname -m)"; return 1; }
     file="frp_${version}_linux_${platform}"
-    tmp="$(mktemp -d)" || return 1
+    # 临时目录放在安装目录下,避免 /tmp 是小容量 tmpfs/配额盘时解压失败
+    mkdir -p "$FRP_PATH" 2>/dev/null || true
+    tmp="$(mktemp -d "${FRP_PATH}/.tmp.XXXXXX" 2>/dev/null || mktemp -d)" || return 1
 
     info "正在下载 frp v${version} (${platform})..."
     if ! download "https://github.com/fatedier/frp/releases/download/v${version}/${file}.tar.gz" "${tmp}/${file}.tar.gz"; then
@@ -212,7 +214,13 @@ download_frp_binary() {
         rm -rf "$tmp"; return 1
     fi
     info "sha256 校验通过."
-    tar -xzf "${tmp}/${file}.tar.gz" -C "$tmp" || { rm -rf "$tmp"; return 1; }
+    # 只解压 frps 一个文件(不解压 frpc),并在解压前删掉压缩包,降低磁盘峰值占用
+    if ! tar -xzf "${tmp}/${file}.tar.gz" -C "$tmp" "${file}/frps" 2>/dev/null; then
+        rm -f "${tmp}/${file}.tar.gz" "${tmp}/sums.txt"
+        err "解压失败,多为磁盘空间/配额不足.请运行 df -h 检查,并清理日志或旧文件后重试."
+        rm -rf "$tmp"; return 1
+    fi
+    rm -f "${tmp}/${file}.tar.gz" "${tmp}/sums.txt"
     if [ ! -f "${tmp}/${file}/frps" ]; then
         err "压缩包中未找到 frps 二进制文件."
         rm -rf "$tmp"; return 1
