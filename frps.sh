@@ -238,6 +238,17 @@ rand_str() {
 write_default_config() {
     # write_default_config <token> <面板密码>:与仓库 frps.toml 保持一致
     local token="$1" password="$2"
+    # OpenRC 没有 journald 轮转:让 frp 自己写文件并按天清理,避免小硬盘被日志撑满
+    # systemd 继续输出到控制台,由 journald 轮转
+    local log_lines
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        log_lines="log.to = \"${LOG_FILE}\"
+log.level = \"info\"
+log.maxDays = 3"
+    else
+        log_lines="log.to = \"console\"
+log.level = \"info\""
+    fi
     cat >"$FRP_CONF" <<EOF
 bindAddr = "0.0.0.0"
 bindPort = 5010
@@ -262,8 +273,7 @@ transport.tcpMuxKeepaliveInterval = 60
 transport.tcpKeepalive = 7200
 transport.tls.force = true
 
-log.to = "console"
-log.level = "info"
+${log_lines}
 
 maxPortsPerClient = 8
 allowPorts = [{ start = 1024, end = 65535 }]
@@ -284,8 +294,7 @@ command="${FRP_BIN}"
 command_args="-c ${FRP_CONF}"
 command_background=true
 pidfile="/run/\${RC_SVCNAME}.pid"
-output_log="${LOG_FILE}"
-error_log="${LOG_FILE}"
+error_log="/var/log/frps-error.log"
 
 depend() {
     need net
@@ -458,6 +467,8 @@ do_update() {
     local was_active=0
     svc_active && was_active=1
 
+    # 先清掉历次升级留下的旧二进制备份(每个约 21MB),给小硬盘腾地方
+    rm -f "${FRP_BIN}.bak-"*
     local tmp_bin="${FRP_PATH}/.frps.new"
     download_frp_binary "$version" "$tmp_bin" || return 1
 
@@ -485,7 +496,9 @@ do_update() {
             return 1
         fi
     fi
-    info "升级成功: v${current} -> v$(cur_version)(旧二进制备份为 ${FRP_BIN}.bak-${current})."
+    # 升级已成功,删掉旧二进制备份省空间;需要回退时 frps update <旧版本> 即可
+    rm -f "${FRP_BIN}.bak-${current}"
+    info "升级成功: v${current} -> v$(cur_version)."
 }
 
 # ---------- 状态与服务控制 ----------
