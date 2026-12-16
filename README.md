@@ -1,6 +1,6 @@
 # frps
 
-基于 [fatedier/frp](https://github.com/fatedier/frp) 的 frps 服务端一键安装与管理工具,支持 Linux 服务器(systemd)和 Docker 两种部署方式.
+基于 [fatedier/frp](https://github.com/fatedier/frp) 的 frps 服务端一键安装与管理工具,支持 Linux 服务器(systemd / OpenRC,含 Alpine)和 Docker 两种部署方式.
 
 当前 frp 版本:**v0.72.1**
 
@@ -14,7 +14,7 @@
 
 ## 快速安装
 
-需要 root(或 sudo)和 systemd.
+需要 root(或 sudo);支持 systemd 与 OpenRC(Alpine 自动补装 bash/curl).
 
 ```shell
 wget https://raw.githubusercontent.com/alay2022/frps/master/frps_linux_install.sh && chmod +x frps_linux_install.sh && sudo ./frps_linux_install.sh
@@ -87,7 +87,7 @@ sudo ./frps_linux_install.sh 0.72.1
 | `transport.tls.force` | `true` | 强制客户端 TLS 连接(frpc 0.50+ 默认开启,旧版 frpc 需升级) |
 | `allowPorts` | `1024-65535` | 限制客户端可占用的远程端口范围 |
 | `maxPortsPerClient` | `8` | 单个客户端最多占用的端口数 |
-| `log.to` | `console` | 日志输出到控制台,`frps log` 或 `journalctl -u frps` 查看 |
+| `log.to` | `console` | 日志输出到控制台,`frps log` 查看(systemd 走 journalctl,Alpine 走 /var/log/frps.log) |
 
 如需远程访问管理面板,把 `webServer.addr` 改为 `0.0.0.0`,并务必在防火墙限制来源 IP.
 

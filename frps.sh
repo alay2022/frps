@@ -19,7 +19,22 @@ REPO="alay2022/frps"
 FRP_PATH="${FRP_INSTALL_DIR:-/usr/local/frp}"
 FRP_BIN="${FRP_PATH}/frps"
 FRP_CONF="${FRP_PATH}/frps.toml"
-SERVICE_PATH="${FRP_SERVICE_PATH:-/etc/systemd/system/frps.service}"
+# init 系统:systemd 或 openrc(Alpine),可用 FRP_INIT_SYSTEM 强制指定
+init_system() {
+    if [ -n "${FRP_INIT_SYSTEM:-}" ]; then echo "$FRP_INIT_SYSTEM"; return; fi
+    if [ -d /run/systemd/system ]; then echo "systemd"; return; fi
+    if command -v rc-service >/dev/null 2>&1; then echo "openrc"; return; fi
+    if command -v systemctl >/dev/null 2>&1; then echo "systemd"; return; fi
+    echo "unknown"
+}
+INIT_SYSTEM="$(init_system)"
+if [ "$INIT_SYSTEM" = "openrc" ]; then
+    SERVICE_PATH="${FRP_SERVICE_PATH:-/etc/init.d/frps}"
+    LOG_FILE="${FRP_LOG_FILE:-/var/log/frps.log}"
+else
+    SERVICE_PATH="${FRP_SERVICE_PATH:-/etc/systemd/system/frps.service}"
+    LOG_FILE=""
+fi
 MENU_BIN="${FRP_MENU_BIN:-/usr/local/bin/frps}"
 SELF_PATH="$(readlink -f "$0")"
 SYSTEMCTL="${FRP_SYSTEMCTL:-systemctl}"
@@ -57,8 +72,29 @@ cur_version() {
     fi
 }
 
-svc_active() { "$SYSTEMCTL" is-active --quiet frps 2>/dev/null; }
-svc_enabled() { "$SYSTEMCTL" is-enabled --quiet frps 2>/dev/null; }
+svc_active() {
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        rc-service frps status >/dev/null 2>&1
+    else
+        "$SYSTEMCTL" is-active --quiet frps 2>/dev/null
+    fi
+}
+svc_enabled() {
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        rc-update show default 2>/dev/null | grep -qE '^\s*frps\s'
+    else
+        "$SYSTEMCTL" is-enabled --quiet frps 2>/dev/null
+    fi
+}
+svc_reload() { [ "$INIT_SYSTEM" = "systemd" ] && "$SYSTEMCTL" daemon-reload || true; }
+svc_enable_now() {
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        rc-update add frps default >/dev/null 2>&1 || true
+        rc-service frps restart
+    else
+        "$SYSTEMCTL" enable --now frps
+    fi
+}
 
 pause() {
     if [ -t 0 ]; then
@@ -231,8 +267,28 @@ EOF
 }
 
 write_service() {
-    # 与仓库 frps.service 保持一致;默认开机自启在 install 时 enable
     mkdir -p "$(dirname "$SERVICE_PATH")"
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        cat >"$SERVICE_PATH" <<EOF
+#!/sbin/openrc-run
+name="frps"
+description="Frp Server Service"
+command="${FRP_BIN}"
+command_args="-c ${FRP_CONF}"
+command_background=true
+pidfile="/run/\${RC_SVCNAME}.pid"
+output_log="${LOG_FILE}"
+error_log="${LOG_FILE}"
+
+depend() {
+    need net
+    after firewall
+}
+EOF
+        chmod +x "$SERVICE_PATH"
+        return 0
+    fi
+    # systemd:与仓库 frps.service 保持一致;默认开机自启在 install 时 enable
     cat >"$SERVICE_PATH" <<EOF
 [Unit]
 Description=Frp Server Service
@@ -269,7 +325,10 @@ do_install() {
     # do_install [版本] [keep|reset]:keep=重装保留配置,reset=重装重置配置
     local version="${1:-$DEFAULT_VERSION}" mode="${2:-}"
     need_root || return 1
-    command -v "$SYSTEMCTL" >/dev/null 2>&1 || { err "未检测到 systemctl,仅支持 systemd 系统."; return 1; }
+    if [ "$INIT_SYSTEM" = "unknown" ]; then
+        err "未检测到 systemd 或 OpenRC,无法注册系统服务."
+        return 1
+    fi
 
     if is_installed && [ -z "$mode" ]; then
         warn "检测到已安装 frps v$(cur_version)."
@@ -317,9 +376,9 @@ do_install() {
 
     write_service
     install_menu
-    "$SYSTEMCTL" daemon-reload
+    svc_reload
     # 默认写入系统配置并开机自启,同时立即启动
-    "$SYSTEMCTL" enable --now frps
+    svc_enable_now
 
     if ! svc_active; then
         err "frps 启动失败,请运行 frps log 查看日志."
@@ -345,12 +404,17 @@ do_uninstall() {
     if [ "${1:-}" != "-y" ] && [ "${1:-}" != "--yes" ]; then
         confirm "将停止 frps 并删除 ${FRP_PATH}(含配置文件)、systemd 服务和管理命令,确认卸载?" || { echo "已取消."; return 0; }
     fi
-    "$SYSTEMCTL" stop frps 2>/dev/null || true
-    "$SYSTEMCTL" disable frps 2>/dev/null || true
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        rc-service frps stop 2>/dev/null || true
+        rc-update del frps default 2>/dev/null || true
+    else
+        "$SYSTEMCTL" stop frps 2>/dev/null || true
+        "$SYSTEMCTL" disable frps 2>/dev/null || true
+    fi
     rm -rf "$FRP_PATH"
-    rm -f "$SERVICE_PATH" /lib/systemd/system/frps.service
-    "$SYSTEMCTL" daemon-reload 2>/dev/null || true
-    "$SYSTEMCTL" reset-failed frps 2>/dev/null || true
+    rm -f "$SERVICE_PATH" /lib/systemd/system/frps.service /etc/init.d/frps
+    svc_reload
+    [ "$INIT_SYSTEM" = "systemd" ] && "$SYSTEMCTL" reset-failed frps 2>/dev/null || true
     # 删除管理命令自身(若当前正是它)
     if [ "$SELF_PATH" = "$MENU_BIN" ]; then
         rm -f "$MENU_BIN"
@@ -402,14 +466,14 @@ do_update() {
     chmod 755 "$FRP_BIN"
     write_service
     install_menu
-    "$SYSTEMCTL" daemon-reload
+    svc_reload
 
     if [ "$was_active" = "1" ]; then
-        "$SYSTEMCTL" restart frps
+        svc_action restart >/dev/null
         if ! svc_active; then
             err "新版本启动失败,正在回滚到 v${current}..."
             cp -a "${FRP_BIN}.bak-${current}" "$FRP_BIN"
-            "$SYSTEMCTL" restart frps
+            svc_action restart >/dev/null
             svc_active && warn "已回滚并恢复运行." || err "回滚后仍无法启动,请运行 frps log 查看日志."
             return 1
         fi
@@ -434,24 +498,45 @@ do_status() {
         netstat -tulnp 2>/dev/null | grep frps || echo "  (无 ss/netstat,跳过)"
     fi
     echo "----------------------------------------"
-    "$SYSTEMCTL" status frps --no-pager -n 10 2>/dev/null || true
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        rc-service frps status 2>/dev/null || true
+    else
+        "$SYSTEMCTL" status frps --no-pager -n 10 2>/dev/null || true
+    fi
 }
 
 svc_action() {
     # svc_action start|stop|restart|enable|disable
     need_root || return 1
     is_installed || { err "尚未安装 frps."; return 1; }
-    case "$1" in
-        start)   "$SYSTEMCTL" start frps && info "frps 已启动." ;;
-        stop)    "$SYSTEMCTL" stop frps && info "frps 已停止." ;;
-        restart) "$SYSTEMCTL" restart frps && info "frps 已重启." ;;
-        enable)  "$SYSTEMCTL" enable frps && info "已设置开机自启." ;;
-        disable) "$SYSTEMCTL" disable frps && info "已取消开机自启." ;;
-    esac
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        case "$1" in
+            start)   rc-service frps start && info "frps 已启动." ;;
+            stop)    rc-service frps stop && info "frps 已停止." ;;
+            restart) rc-service frps restart && info "frps 已重启." ;;
+            enable)  rc-update add frps default && info "已设置开机自启." ;;
+            disable) rc-update del frps default && info "已取消开机自启." ;;
+        esac
+    else
+        case "$1" in
+            start)   "$SYSTEMCTL" start frps && info "frps 已启动." ;;
+            stop)    "$SYSTEMCTL" stop frps && info "frps 已停止." ;;
+            restart) "$SYSTEMCTL" restart frps && info "frps 已重启." ;;
+            enable)  "$SYSTEMCTL" enable frps && info "已设置开机自启." ;;
+            disable) "$SYSTEMCTL" disable frps && info "已取消开机自启." ;;
+        esac
+    fi
 }
 
 do_log() {
-    if [ "${1:-}" = "-f" ]; then
+    if [ "$INIT_SYSTEM" = "openrc" ]; then
+        [ -f "$LOG_FILE" ] || { warn "日志文件不存在: ${LOG_FILE}"; return 0; }
+        if [ "${1:-}" = "-f" ]; then
+            tail -f "$LOG_FILE"
+        else
+            tail -n 100 "$LOG_FILE"
+        fi
+    elif [ "${1:-}" = "-f" ]; then
         "$JOURNALCTL" -u frps -f
     else
         "$JOURNALCTL" -u frps -n 100 --no-pager
