@@ -250,8 +250,8 @@ vhostHTTPSPort = 443
 auth.method = "token"
 auth.token = "${token}"
 
-# 管理面板默认只监听本机,如需远程访问改为 "0.0.0.0" 并在防火墙限制来源 IP
-webServer.addr = "127.0.0.1"
+# 管理面板默认监听 0.0.0.0 可外网访问,如只需本机访问改为 "127.0.0.1"
+webServer.addr = "0.0.0.0"
 webServer.port = 5011
 webServer.user = "admin"
 webServer.password = "${password}"
@@ -401,7 +401,7 @@ do_install() {
         echo -e "${Red}  面板密码(admin) = ${password}${Font}"
     fi
     info "配置文件: ${FRP_CONF}"
-    info "管理面板默认仅监听 127.0.0.1:5011."
+    info "管理面板监听 0.0.0.0:5011,可外网访问,请在防火墙放行 5011/tcp 并妥善保管面板密码."
     info "请在防火墙/安全组放行: 5010/tcp、5010/udp(QUIC)、80/tcp、443/tcp."
     info "以后在 SSH 中直接输入 frps 即可打开管理菜单."
     echo -e "${Green}====================================================================${Font}"

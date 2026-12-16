@@ -8,7 +8,7 @@
 
 - **一键安装**:自动识别 CPU 架构(x86_64 / arm64 / armv7 / armv6 / riscv64 / loong64),下载后校验 sha256,写入 systemd 服务并设置开机自启
 - **管理菜单**:安装后在 SSH 中直接输入 `frps` 即可打开菜单,安装、卸载、升级、状态、配置、启停、日志一站式管理
-- **安全默认**:安装时自动生成随机 token 和面板密码(无默认弱口令),管理面板默认只监听本机,强制客户端 TLS 连接,限制客户端可占用的端口范围
+- **安全默认**:安装时自动生成随机 token 和面板密码(无默认弱口令),管理面板默认可外网访问(随机强密码),强制客户端 TLS 连接,限制客户端可占用的端口范围
 - **国内可用**:下载源自动回退(官方 → 国内镜像),国内服务器连不上 GitHub 也能装
 - **升级可回滚**:升级前自动备份旧二进制和配置,新版启动失败自动回滚
 
@@ -82,14 +82,14 @@ sudo ./frps_linux_install.sh 0.72.1
 | `quicBindPort` | `5010` | QUIC 连接端口(UDP) |
 | `vhostHTTPPort` / `vhostHTTPSPort` | `80` / `443` | HTTP/HTTPS 虚拟主机端口,本机已有 nginx 占用时请改 |
 | `auth.token` | 随机生成 | frpc 端需填写相同 token |
-| `webServer.addr` / `port` | `127.0.0.1` / `5011` | 管理面板,默认只监听本机 |
+| `webServer.addr` / `port` | `0.0.0.0` / `5011` | 管理面板,默认可外网访问;只需本机访问改 `127.0.0.1` |
 | `webServer.user` / `password` | `admin` / 随机生成 | 面板登录账号密码 |
 | `transport.tls.force` | `true` | 强制客户端 TLS 连接(frpc 0.50+ 默认开启,旧版 frpc 需升级) |
 | `allowPorts` | `1024-65535` | 限制客户端可占用的远程端口范围 |
 | `maxPortsPerClient` | `8` | 单个客户端最多占用的端口数 |
 | `log.to` | `console` | 日志输出到控制台,`frps log` 查看(systemd 走 journalctl,Alpine 走 /var/log/frps.log) |
 
-如需远程访问管理面板,把 `webServer.addr` 改为 `0.0.0.0`,并务必在防火墙限制来源 IP.
+管理面板默认外网可访问,靠随机生成的强密码保护;建议在防火墙限制来源 IP,不需要外网访问时把 `webServer.addr` 改为 `127.0.0.1`.
 
 ## 防火墙
 
@@ -98,8 +98,7 @@ sudo ./frps_linux_install.sh 0.72.1
 - `5010/tcp`:frpc 连接端口
 - `5010/udp`:QUIC 连接端口
 - `80/tcp`、`443/tcp`:HTTP/HTTPS vhost 端口
-
-管理面板 `5011` 默认只监听 `127.0.0.1`,无需对外放行.
+- `5011/tcp`:管理面板端口(不需要外网访问面板可不放行)
 
 ## 升级与卸载
 
@@ -154,7 +153,7 @@ docker logs -f frps
 检查 frpc 的 `serverPort` 是否为 `5010`、`auth.token` 是否与服务端一致、防火墙是否放行 `5010/tcp`(QUIC 方式还需 `5010/udp`),以及 frpc 版本是否在 0.50 以上(服务端强制 TLS).
 
 **面板打不开?**
-面板默认只监听 `127.0.0.1:5011`,在服务器本机用 `curl http://127.0.0.1:5011` 验证;远程访问需改 `webServer.addr` 为 `0.0.0.0` 并放行防火墙.
+先在服务器本机用 `curl http://127.0.0.1:5011` 验证面板是否正常;本机通、外网不通,多为防火墙/安全组或端口映射没放行 `5011/tcp`.
 
 **80/443 端口冲突?**
 本机已有 nginx 等服务占用时,修改 `vhostHTTPPort`/`vhostHTTPSPort` 为其他端口,或不用 HTTP vhost 时直接删除这两行.
