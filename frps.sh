@@ -568,7 +568,7 @@ do_edit() {
     is_installed || { err "尚未安装 frps."; return 1; }
     local editor="${EDITOR:-}"
     if [ -z "$editor" ]; then
-        for e in nano vi vim; do
+        for e in vim vi nano; do
             command -v "$e" >/dev/null 2>&1 && { editor="$e"; break; }
         done
     fi
