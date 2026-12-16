@@ -502,8 +502,13 @@ do_status() {
     echo "监听端口:"
     if command -v ss >/dev/null 2>&1; then
         ss -tulnp 2>/dev/null | grep -E 'frps|State' || echo "  (未检测到 frps 监听)"
+    elif command -v netstat >/dev/null 2>&1; then
+        # Alpine busybox netstat:不用 -p(慢/不支持),按配置端口过滤
+        local ports
+        ports="$(grep -oE '(bindPort|quicBindPort|vhostHTTPPort|vhostHTTPSPort|webServer\.port)[[:space:]]*=[[:space:]]*[0-9]+' "$FRP_CONF" | grep -oE '[0-9]+$' | sort -u | paste -sd'|' -)"
+        netstat -tuln 2>/dev/null | grep -E ":(${ports})[[:space:]]" || echo "  (未检测到 frps 监听)"
     else
-        netstat -tulnp 2>/dev/null | grep frps || echo "  (无 ss/netstat,跳过)"
+        echo "  (无 ss/netstat,跳过;Alpine 可 apk add iproute2)"
     fi
     echo "----------------------------------------"
     if [ "$INIT_SYSTEM" = "openrc" ]; then
