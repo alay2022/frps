@@ -1,10 +1,9 @@
 bindAddr = "0.0.0.0"
-bindPort = 5010
-#kcpBindPort = 5010
-quicBindPort = 5010
+bindPort = 55010
+quicBindPort = 55010
 
-vhostHTTPPort = 80
-vhostHTTPSPort = 443
+vhostHTTPPort = 8880
+vhostHTTPSPort = 8443
 
 # 必须修改为自己的随机字符串,frpc 端 auth.token 需与此一致.
 # 一键安装脚本会自动生成随机 token 并在安装结束时打印,无需手动改.
@@ -14,7 +13,7 @@ auth.token = "CHANGE_ME_TOKEN"
 # 管理面板监听地址,默认 0.0.0.0 可外网访问;如只需本机访问改为 "127.0.0.1".
 # 外网访问时请确保面板密码为强密码,并尽量在防火墙限制来源 IP.
 webServer.addr = "0.0.0.0"
-webServer.port = 5011
+webServer.port = 55011
 webServer.user = "admin"
 webServer.password = "CHANGE_ME_PASSWORD"
 webServer.pprofEnable = false
