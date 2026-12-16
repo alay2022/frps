@@ -1,110 +1,173 @@
 # frps
-## 项目简介
-基于 [fatedier/frp](https://github.com/fatedier/frp) 原版 frp 内网穿透服务端 frps 的一键安装卸载脚本和 docker 镜像.支持 Linux 服务器和 docker 等多种环境安装部署.
 
-当前 frp 版本:**v0.72.1**(安装脚本可用环境变量 `FRP_VERSION` 指定其他版本)
+基于 [fatedier/frp](https://github.com/fatedier/frp) 的 frps 服务端一键安装与管理工具,支持 Linux 服务器(systemd)和 Docker 两种部署方式.
 
-## 更新
-- **2026-12-16** 升级 frp 到 v0.72.1;安装时自动生成随机 token 和面板密码(不再有默认弱口令),管理面板默认只监听本机;下载增加 sha256 校验,官方源失败自动切换国内镜像;脚本增加 root/架构/错误检查,下载失败不再误报成功;Docker 镜像升级 Alpine、校验下载文件、占位符配置拒绝启动;GitHub Actions 升级,未配置 Harbor 时自动跳过.
-- **2024-02-25** 更新到新版本,支持 toml 配置文件.
-- **2021-05-31** 更新国内镜像方便使用
-- **2021-05-31** 更新 Linux 一键安装脚本同时支持 X86 和 ARM
-- **2021-05-29** 更新从`0.36.2`版本起 docker 镜像同时支持 X86 和 ARM
+当前 frp 版本:**v0.72.1**
 
-## 使用
+## 特性
 
-### 一键脚本
-安装(需 root 或 sudo;支持 x86_64 / arm64 / armv7 / armv6 / riscv64 / loong64,需 systemd)
+- **一键安装**:自动识别 CPU 架构(x86_64 / arm64 / armv7 / armv6 / riscv64 / loong64),下载后校验 sha256,写入 systemd 服务并设置开机自启
+- **管理菜单**:安装后在 SSH 中直接输入 `frps` 即可打开菜单,安装、卸载、升级、状态、配置、启停、日志一站式管理
+- **安全默认**:安装时自动生成随机 token 和面板密码(无默认弱口令),管理面板默认只监听本机,强制客户端 TLS 连接,限制客户端可占用的端口范围
+- **国内可用**:下载源自动回退(官方 → 国内镜像),国内服务器连不上 GitHub 也能装
+- **升级可回滚**:升级前自动备份旧二进制和配置,新版启动失败自动回滚
+
+## 快速安装
+
+需要 root(或 sudo)和 systemd.
+
 ```shell
 wget https://raw.githubusercontent.com/alay2022/frps/master/frps_linux_install.sh && chmod +x frps_linux_install.sh && sudo ./frps_linux_install.sh
 ```
-国内机器连不上 GitHub 时,脚本本身也可以走镜像下载(脚本内部下载 frp 时会自动切换镜像源):
+
+国内机器连不上 GitHub 时,脚本本身走镜像下载(脚本内部下载 frp 时会自动切换镜像源):
+
 ```shell
 wget https://gh-proxy.com/https://raw.githubusercontent.com/alay2022/frps/master/frps_linux_install.sh && chmod +x frps_linux_install.sh && sudo ./frps_linux_install.sh
 ```
-也可以指定单个镜像:
+
+也可以指定单个下载镜像:
+
 ```shell
 sudo FRP_MIRROR="https://gh-proxy.com/" ./frps_linux_install.sh
 ```
+
 安装结束会打印随机生成的 `auth.token` 和面板密码,**请妥善保存**:frpc 端需填写相同的 token,面板密码用于登录管理面板.
-安装时默认写入 systemd 系统配置并设置**开机自启**.
 
-### 管理菜单
-安装后在 SSH 中直接输入 `frps` 即可打开管理菜单(安装/卸载/升级/状态/查看与修改配置/启停/日志/开机自启):
+指定 frp 版本安装:
+
 ```shell
-frps
-```
-也可以用子命令:
-```shell
-frps status     # 状态查询(版本/运行状态/开机自启/监听端口)
-frps config     # 查看配置
-frps edit       # 修改配置(自动校验,提示重启生效)
-frps restart    # 重启(stop/start 同理)
-frps update     # 升级到最新版(也可 frps update 0.72.1 指定版本)
-frps log        # 查看日志(frps log -f 实时跟踪)
-frps enable     # 设置开机自启(frps disable 取消)
-frps uninstall  # 卸载
+sudo ./frps_linux_install.sh 0.72.1
 ```
 
-卸载(会删除配置文件,执行时需确认;加 `-y` 跳过确认)
+## 管理菜单
+
+安装后在 SSH 中直接输入 `frps` 打开管理菜单,菜单顶部显示版本、运行状态和开机自启状态:
+
+```
+================ frps 管理菜单 ================
+ 版本: v0.72.1   状态: 运行中   开机自启: 已开启
+===============================================
+  1) 安装 frps        7) 启动
+  2) 卸载 frps        8) 停止
+  3) 升级 frps        9) 重启
+  4) 状态查询        10) 查看日志
+  5) 查看配置        11) 开机自启 开/关
+  6) 修改配置         0) 退出
+===============================================
+```
+
+也可以使用子命令:
+
+| 命令 | 说明 |
+| --- | --- |
+| `frps install [版本]` | 安装(默认开机自启,自动生成随机 token/密码) |
+| `frps uninstall [-y]` | 卸载(`-y` 跳过确认) |
+| `frps update [版本]` | 升级(不填版本则查最新版,失败自动回滚) |
+| `frps status` | 状态查询(版本/运行状态/开机自启/监听端口) |
+| `frps start` / `stop` / `restart` | 启动 / 停止 / 重启 |
+| `frps enable` / `disable` | 设置 / 取消开机自启 |
+| `frps config` | 查看配置 |
+| `frps edit` | 修改配置(自动备份、校验,提示重启生效) |
+| `frps log [-f]` | 查看日志(`-f` 实时跟踪) |
+| `frps version` | 查看版本 |
+
+## 配置说明
+
+配置文件位于 `/usr/local/frp/frps.toml`,推荐用 `frps edit` 修改(改完自动校验).默认配置要点:
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `bindPort` | `5010` | frpc 连接端口(TCP) |
+| `quicBindPort` | `5010` | QUIC 连接端口(UDP) |
+| `vhostHTTPPort` / `vhostHTTPSPort` | `80` / `443` | HTTP/HTTPS 虚拟主机端口,本机已有 nginx 占用时请改 |
+| `auth.token` | 随机生成 | frpc 端需填写相同 token |
+| `webServer.addr` / `port` | `127.0.0.1` / `5011` | 管理面板,默认只监听本机 |
+| `webServer.user` / `password` | `admin` / 随机生成 | 面板登录账号密码 |
+| `transport.tls.force` | `true` | 强制客户端 TLS 连接(frpc 0.50+ 默认开启,旧版 frpc 需升级) |
+| `allowPorts` | `1024-65535` | 限制客户端可占用的远程端口范围 |
+| `maxPortsPerClient` | `8` | 单个客户端最多占用的端口数 |
+| `log.to` | `console` | 日志输出到控制台,`frps log` 或 `journalctl -u frps` 查看 |
+
+如需远程访问管理面板,把 `webServer.addr` 改为 `0.0.0.0`,并务必在防火墙限制来源 IP.
+
+## 防火墙
+
+请在防火墙/云服务器安全组放行以下端口(按默认配置,改了配置请同步调整):
+
+- `5010/tcp`:frpc 连接端口
+- `5010/udp`:QUIC 连接端口
+- `80/tcp`、`443/tcp`:HTTP/HTTPS vhost 端口
+
+管理面板 `5011` 默认只监听 `127.0.0.1`,无需对外放行.
+
+## 升级与卸载
+
+升级到最新版(自动备份,失败回滚):
+
+```shell
+frps update
+```
+
+卸载(会删除配置文件,执行时需确认):
+
+```shell
+frps uninstall
+```
+
+也可以用卸载脚本:
+
 ```shell
 wget https://raw.githubusercontent.com/alay2022/frps/master/frps_linux_uninstall.sh && chmod +x frps_linux_uninstall.sh && sudo ./frps_linux_uninstall.sh
 ```
 
-### 防火墙
-请在防火墙/云服务器安全组放行以下端口(按默认配置,改了配置请同步调整):
-- `5010/tcp`:frpc 连接端口
-- `5010/udp`:QUIC 连接端口
-- `80/tcp`、`443/tcp`:HTTP/HTTPS vhost 端口(如本机已有 nginx 占用,请改 `vhostHTTPPort`/`vhostHTTPSPort`)
+## Docker 部署
 
-管理面板 `5011` 默认只监听 `127.0.0.1`,不对外开放.如需远程访问,把 `webServer.addr` 改为 `0.0.0.0`,并在防火墙限制来源 IP.
+先准备好配置文件.克隆本仓库并修改 `frps.toml`,**把 `CHANGE_ME_TOKEN` 和 `CHANGE_ME_PASSWORD` 改成自己的随机字符串,否则容器会拒绝启动**:
 
-### frps相关命令
-```shell
-sudo systemctl start frps
-# 启动服务
-sudo systemctl enable frps
-# 开机自启
-sudo systemctl status frps
-# 状态查询
-sudo systemctl restart frps
-# 重启服务
-sudo systemctl stop frps
-# 停止服务
-sudo journalctl -u frps -f
-# 查看日志
-```
-
-### docker 部署
-为避免因 **frps.toml** 文件的挂载,格式或者配置的错误导致容器无法正常运行并循环重启.请确保先配置好 **frps.toml** 后再执行启动.
-**注意:配置中的 `CHANGE_ME_TOKEN` 和 `CHANGE_ME_PASSWORD` 必须改成自己的随机字符串,否则容器会拒绝启动.**
-
-先 **git clone** 本仓库,并正确配置 **frps.toml** 文件.
 ```shell
 git clone https://github.com/alay2022/frps
-# git clone 本仓库
 vi frps/frps.toml
-# 配置 frps.toml 文件(改掉 CHANGE_ME_TOKEN 和 CHANGE_ME_PASSWORD)
 ```
-启动容器
+
+启动容器(镜像支持 amd64 / arm64 / armv7):
+
 ```shell
 docker run -d --name=frps --restart=always \
     --network host \
     -v $(pwd)/frps/frps.toml:/frp/frps.toml \
     alay2022/frps
 ```
-> 以上命令 -v 挂载的路径是以 git clone 本仓库为例,也可以在任意位置手动创建 frps.toml 文件,并修改命令中的挂载路径.镜像标签可用 `alay2022/frps:0.72.1` 锁定版本.
 
-服务运行中修改 **frps.toml** 配置后需重启 **frps** 服务.
+镜像标签可用 `alay2022/frps:0.72.1` 锁定版本.`-v` 挂载路径也可以换成任意位置的 frps.toml.
+
+修改配置后重启容器生效,日志用 `docker logs` 查看:
+
 ```shell
-vi frps/frps.toml
-# 修改 frps.toml 配置
 docker restart frps
-# 重启 frps 容器即可生效
 docker logs -f frps
-# 查看日志
 ```
+
+## 常见问题
+
+**frpc 连不上?**
+检查 frpc 的 `serverPort` 是否为 `5010`、`auth.token` 是否与服务端一致、防火墙是否放行 `5010/tcp`(QUIC 方式还需 `5010/udp`),以及 frpc 版本是否在 0.50 以上(服务端强制 TLS).
+
+**面板打不开?**
+面板默认只监听 `127.0.0.1:5011`,在服务器本机用 `curl http://127.0.0.1:5011` 验证;远程访问需改 `webServer.addr` 为 `0.0.0.0` 并放行防火墙.
+
+**80/443 端口冲突?**
+本机已有 nginx 等服务占用时,修改 `vhostHTTPPort`/`vhostHTTPSPort` 为其他端口,或不用 HTTP vhost 时直接删除这两行.
+
+**国内下载失败?**
+脚本会自动切换镜像源;仍失败可手动指定:`sudo FRP_MIRROR="https://gh-proxy.com/" ./frps_linux_install.sh`.
+
+## 更新日志
+
+- **2026-12-16** 升级 frp 到 v0.72.1;新增 `frps` 管理菜单命令(安装/卸载/升级/状态/配置/启停/日志/开机自启);安装自动生成随机 token 和面板密码,管理面板默认只监听本机;下载增加 sha256 校验与镜像自动回退;Docker 镜像升级 Alpine、校验下载文件、占位符配置拒绝启动
+- **2024-02-25** 支持 toml 配置文件
 
 ## 链接
 
-- 原版frp项目 [fatedier/frp](https://github.com/fatedier/frp)
+- frp 原项目:[fatedier/frp](https://github.com/fatedier/frp)
+- frp 官方文档:[gofrp.org](https://gofrp.org/zh-cn/)
