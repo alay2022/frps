@@ -1,13 +1,19 @@
 [Unit]
 Description=Frp Server Service
-After=network.target syslog.target
-Wants=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
+WorkingDirectory=/usr/local/frp
+ExecStart=/usr/local/frp/frps -c /usr/local/frp/frps.toml
 Restart=on-failure
 RestartSec=5s
-ExecStart=/usr/local/frp/frps -c /usr/local/frp/frps.toml
+LimitNOFILE=1048576
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target

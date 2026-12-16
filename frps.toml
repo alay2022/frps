@@ -6,26 +6,32 @@ quicBindPort = 5010
 vhostHTTPPort = 80
 vhostHTTPSPort = 443
 
+# 必须修改为自己的随机字符串,frpc 端 auth.token 需与此一致.
+# 一键安装脚本会自动生成随机 token 并在安装结束时打印,无需手动改.
 auth.method = "token"
-auth.token = "12345678"
+auth.token = "CHANGE_ME_TOKEN"
 
-webServer.addr = "0.0.0.0"
+# 管理面板默认只监听本机,避免暴露到公网.
+# 如需远程访问,改为 "0.0.0.0" 并务必修改下面的强密码,同时在防火墙限制来源 IP.
+webServer.addr = "127.0.0.1"
 webServer.port = 5011
 webServer.user = "admin"
-webServer.password = "admin"
+webServer.password = "CHANGE_ME_PASSWORD"
 webServer.pprofEnable = false
 
 transport.maxPoolCount = 2000
 transport.tcpMux = true
 transport.tcpMuxKeepaliveInterval = 60
 transport.tcpKeepalive = 7200
-transport.tls.force = false
+# 强制客户端使用 TLS 连接(frpc 0.50+ 默认开启 TLS,旧版 frpc 需先升级)
+transport.tls.force = true
 
-log.to = "./frps.log"
+# 日志输出到控制台:systemd 下用 journalctl -u frps 查看,docker 下用 docker logs 查看
+log.to = "console"
 log.level = "info"
-log.maxDays = 3
-log.disablePrintColor = false
 
 maxPortsPerClient = 8
+# 限制客户端可占用的远程端口范围,避免占用系统保留端口
+allowPorts = [{ start = 1024, end = 65535 }]
 udpPacketSize = 1500
 natholeAnalysisDataReserveHours = 168

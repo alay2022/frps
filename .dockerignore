@@ -1,0 +1,6 @@
+.git
+.github
+README.md
+frps_linux_install.sh
+frps_linux_uninstall.sh
+frps.service
